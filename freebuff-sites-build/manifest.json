@@ -1,0 +1,19 @@
+{
+  "entrypoint": "worker.js",
+  "compatibilityDate": "2026-10-01",
+  "compatibilityFlags": [],
+  "modules": [
+    {
+      "name": "worker.js",
+      "type": "esm",
+      "path": "worker.js"
+    },
+    {
+      "name": "coach-api.js",
+      "type": "esm",
+      "path": "coach-api.js"
+    }
+  ],
+  "assetsDirectory": "assets",
+  "spa": true
+}

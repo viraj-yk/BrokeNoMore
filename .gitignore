@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# local packaging artefacts
+BrokeNoMore-Complete-Source-Code.zip
+freebuff-sites-build/build.log
+
+# server-side secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# editor and OS noise
+.DS_Store
+Thumbs.db
+*.local
+
+# archives
+*.zip
