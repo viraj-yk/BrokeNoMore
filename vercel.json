@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://REPLACE-WITH-YOUR-WORKER-HOST/api/:path*"
+      "destination": "https://brokenomore.brokenomore-viraj.workers.dev/api/:path*"
     },
     {
       "source": "/(.*)",
