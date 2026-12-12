@@ -69,14 +69,44 @@ function checkRateLimit(request) {
   if (buckets.size > 5000) buckets.clear();
 }
 
-function sameOrigin(request) {
+/**
+ * Origins the owner listed in APP_ALLOWED_ORIGINS, normalized.
+ * Empty by default, so only this host is allowed until someone opts in.
+ */
+function allowedOrigins(env) {
+  return String(env?.APP_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((value) => value.trim().replace(/\/+$/, "").toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * CSRF guard: a browser that sends Origin must be on this host, or on an
+ * exact origin listed in APP_ALLOWED_ORIGINS.
+ *
+ * The guard is needed behind the Vercel proxy: the browser sends
+ * `Origin: https://<app>.vercel.app`, but inside the Worker the request URL is
+ * the Worker host, so the hosts differ. The allowlist is the fix.
+ *
+ * Forwarded headers are NOT trusted for this decision. Any client can send
+ * `x-forwarded-host`, so it cannot prove where a request came from. The Origin
+ * header is set by the browser and cannot be changed by a web page.
+ */
+function sameOrigin(request, env) {
   const origin = request.headers.get("origin");
   if (!origin) return true; // same-origin fetch normally omits nothing; allow non-browser tools
+  let parsed;
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    parsed = new URL(origin);
   } catch {
     return false;
   }
+  try {
+    if (parsed.host === new URL(request.url).host) return true;
+  } catch {
+    /* fall through to the allowlist */
+  }
+  return allowedOrigins(env).includes(`${parsed.protocol}//${parsed.host}`.toLowerCase());
 }
 
 function validateMessages(raw) {
@@ -270,7 +300,7 @@ export async function handleCoachRequest(request, env = {}) {
   if (request.method !== "POST") {
     return json({ error: "Method not allowed." }, 405);
   }
-  if (!sameOrigin(request)) {
+  if (!sameOrigin(request, env)) {
     return json({ error: "Cross-origin requests are not allowed." }, 403);
   }
 

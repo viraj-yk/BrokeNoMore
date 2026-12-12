@@ -100,6 +100,18 @@ freebuff-sites-build/  generated Worker bundle: worker.js, api.js, auth.js, db.j
 
 The folder is committed, so the team can deploy straight from the repository. Do not edit the files in it by hand; run `bun run sites:prepare` after a change.
 
+### Frontend on Vercel, backend on the Worker
+
+The frontend can run on Vercel while the Worker keeps the accounts, the D1 data and the AI proxy.
+
+1. Deploy the Worker first, as above.
+2. Put the Worker host into `vercel.json` in place of `REPLACE-WITH-YOUR-WORKER-HOST`. It is a public URL, not a secret.
+3. Set `APP_ALLOWED_ORIGINS` on the Worker to the Vercel origin, for example `https://brokenomore.vercel.app`. Without it the Worker answers `403 cross_origin`, because the browser Origin differs from the Worker host behind the proxy.
+4. Import the repository in Vercel. Use the preset Vite, the root directory, the build command `bun run build` and the output directory `dist`. Vercel needs no secret.
+5. Check the site, then add more origins to `APP_ALLOWED_ORIGINS` only if a preview URL must work too.
+
+`/api/*` is proxied to the Worker by `vercel.json`. Every other path falls back to `index.html` for the browser router.
+
 For the full team steps, including secrets, deploy and testing, read [TEAM-DEPLOYMENT-GUIDE.md](TEAM-DEPLOYMENT-GUIDE.md).
 
 ## Notes

@@ -19,6 +19,9 @@ freebuff-sites-build/build.log
 .env.*
 !.env.example
 
+# Vercel project files
+.vercel/
+
 # editor and OS noise
 .DS_Store
 Thumbs.db

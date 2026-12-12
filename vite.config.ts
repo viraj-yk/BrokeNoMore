@@ -103,6 +103,7 @@ export default defineConfig(({ mode }) => {
     UNOROUTER_API_KEY: env.UNOROUTER_API_KEY,
     UNOROUTER_MODEL: env.UNOROUTER_MODEL,
     UNOROUTER_BASE_URL: env.UNOROUTER_BASE_URL,
+    APP_ALLOWED_ORIGINS: env.APP_ALLOWED_ORIGINS,
   };
 
   return {

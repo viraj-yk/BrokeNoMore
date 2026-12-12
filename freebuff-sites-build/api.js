@@ -81,15 +81,44 @@ function rateLimit(request, name, limit, windowMs, message) {
   if (buckets.size > 5000) buckets.clear();
 }
 
-/** CSRF guard: a browser that sends Origin must be on this host. */
-function sameOrigin(request) {
+/**
+ * Origins the owner listed in APP_ALLOWED_ORIGINS, normalized.
+ * Empty by default, so only this host is allowed until someone opts in.
+ */
+function allowedOrigins(env) {
+  return String(env?.APP_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((value) => value.trim().replace(/\/+$/, "").toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * CSRF guard: a browser that sends Origin must be on this host, or on an
+ * exact origin listed in APP_ALLOWED_ORIGINS.
+ *
+ * The guard is needed behind the Vercel proxy: the browser sends
+ * `Origin: https://<app>.vercel.app`, but inside the Worker the request URL is
+ * the Worker host, so the hosts differ. The allowlist is the fix.
+ *
+ * Forwarded headers are NOT trusted for this decision. Any client can send
+ * `x-forwarded-host`, so it cannot prove where a request came from. The Origin
+ * header is set by the browser and cannot be changed by a web page.
+ */
+function sameOrigin(request, env) {
   const origin = request.headers.get("origin");
   if (!origin) return true; // curl and server-to-server calls send no Origin
+  let parsed;
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    parsed = new URL(origin);
   } catch {
     return false;
   }
+  try {
+    if (parsed.host === new URL(request.url).host) return true;
+  } catch {
+    /* fall through to the allowlist */
+  }
+  return allowedOrigins(env).includes(`${parsed.protocol}//${parsed.host}`.toLowerCase());
 }
 
 async function readJson(request, maxBytes = MAX_JSON_BYTES) {
@@ -328,7 +357,7 @@ export async function handleApiRequest(request, env = {}) {
   const method = request.method.toUpperCase();
 
   try {
-    if (!sameOrigin(request)) {
+    if (!sameOrigin(request, env)) {
       return fail(403, "Cross-origin requests are not allowed.", "cross_origin");
     }
 
