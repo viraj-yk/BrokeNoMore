@@ -52,6 +52,9 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
   const [status, setStatus] = useState<CoachStatus | null>(null);
   const [outcome, setOutcome] = useState<"ok" | "error" | null>(null);
   const [showInsights, setShowInsights] = useState(false);
+  // Free UnoRouter models allow about one request a minute. A countdown stops
+  // the user from sending a request that will only fail again.
+  const [cooldown, setCooldown] = useState(0);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -79,6 +82,12 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading, error, showInsights]);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
   const configured = status?.configured !== false;
 
   const runRequest = useCallback(
@@ -89,6 +98,7 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
         const { reply } = await sendCoachMessage(history, context);
         setMessages([...history, { role: "assistant", content: reply }]);
         setOutcome("ok");
+        setCooldown(0);
       } catch (err) {
         setOutcome("error");
         setError(
@@ -96,6 +106,9 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
             ? err.message
             : "The coach is unavailable right now. Your expenses and analytics are unaffected.",
         );
+        if (err instanceof CoachError && err.code === "provider_rate_limited") {
+          setCooldown(60);
+        }
         setShowInsights(true);
       } finally {
         setLoading(false);
@@ -106,7 +119,7 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
 
   const send = (text?: string) => {
     const content = (text ?? input).trim();
-    if (!content || loading || !configured) return;
+    if (!content || loading || !configured || cooldown > 0) return;
     const history: CoachMessage[] = [...messages, { role: "user", content }];
     setMessages(history);
     setInput("");
@@ -114,7 +127,7 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
   };
 
   const retry = () => {
-    if (loading || messages.length === 0) return;
+    if (loading || cooldown > 0 || messages.length === 0) return;
     const lastUserIndex = [...messages].reverse().findIndex((m) => m.role === "user");
     if (lastUserIndex === -1) return;
     void runRequest(messages.slice(0, messages.length - lastUserIndex));
@@ -124,6 +137,7 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
     setMessages([]);
     setError(null);
     setInput("");
+    setCooldown(0);
     inputRef.current?.focus();
   };
 
@@ -253,7 +267,7 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
                       key={question}
                       type="button"
                       onClick={() => send(question)}
-                      disabled={!configured || loading || status === null}
+                      disabled={!configured || loading || cooldown > 0 || status === null}
                       className="rounded-full border border-line bg-panel/60 px-2.5 py-1.5 text-[10px] font-medium text-muted transition-colors hover:border-primary/40 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {question}
@@ -314,13 +328,18 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
                         Your expense tracking, budgets and analytics keep working. Rule-based insights are
                         shown below.
                       </p>
+                      {cooldown > 0 ? (
+                        <p className="mt-1 text-[10px] font-semibold text-gold" aria-live="polite">
+                          This free model allows about one message a minute. Try again in {cooldown}s.
+                        </p>
+                      ) : null}
                       <button
                         type="button"
                         onClick={retry}
-                        disabled={loading}
-                        className="mt-2 rounded-md border border-line bg-base/60 px-2 py-1 text-[10px] font-semibold text-ink hover:border-coral/40"
+                        disabled={loading || cooldown > 0}
+                        className="mt-2 rounded-md border border-line bg-base/60 px-2 py-1 text-[10px] font-semibold text-ink hover:border-coral/40 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        Try again
+                        {cooldown > 0 ? `Try again in ${cooldown}s` : "Try again"}
                       </button>
                     </div>
                   </div>
@@ -391,7 +410,7 @@ export function MoneyCoach({ open, onClose }: { open: boolean; onClose: () => vo
                 <Button
                   type="submit"
                   size="icon"
-                  disabled={!configured || loading || !input.trim()}
+                  disabled={!configured || loading || cooldown > 0 || !input.trim()}
                   aria-label="Send message"
                 >
                   <Send className="h-4 w-4" />

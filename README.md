@@ -44,9 +44,14 @@ Copy `.env.example` to `.env`. All variables are server-side only and must not s
 
 | Variable | Purpose |
 | --- | --- |
-| `UNOROUTER_API_KEY` | Key for the UnoRouter OpenAI-compatible API. |
-| `UNOROUTER_MODEL` | Model name to send to UnoRouter. |
+| `UNOROUTER_API_KEY` | Key for the UnoRouter OpenAI-compatible API. Required for AI coaching. |
+| `UNOROUTER_MODEL` | Model name to send to UnoRouter, for example `gemini-3.6-flash:free`. Required for AI coaching. |
 | `UNOROUTER_BASE_URL` | Optional. Override for a local mock of the API. |
+
+Two account steps belong to the UnoRouter account owner, not to this repository:
+
+1. Grant the missing model providers once at <https://unorouter.com/consents>, while logged in to the account that owns the key. Without this, UnoRouter answers `403 consent_required`.
+2. A paid model needs credit on the account. A free model (its name ends with `:free`) needs no credit, but allows about one request per minute per model.
 
 No variable is needed for accounts. The user database is a D1 binding (`DB`), not a secret.
 

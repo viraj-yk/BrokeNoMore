@@ -53,6 +53,15 @@ Ask the owner of the UnoRouter account for:
 
 Do not send these values in chat, email, tickets or pull requests. Put them only into the local `.env` file or the host's secret store.
 
+The UnoRouter account needs two more things. Only the account owner can do them while logged in:
+
+1. Grant the model providers at <https://unorouter.com/consents>. One consent covers every model of that provider. Without it the API answers `403 consent_required`, and the app shows code `consent_required`.
+2. Add credit for a paid model, or use a free model. A free model name ends with `:free`. It needs no credit. Without credit a paid model answers `403 insufficient_user_quota`, and the app shows code `provider_quota`.
+
+A tested example is `UNOROUTER_MODEL=gemini-3.6-flash:free`. This free model allows about one request per minute. A faster paid model needs credit on the account.
+
+Test the account before you deploy. Run `node scripts/probe-model.mjs <model>`. A working account answers `status=200` with a reply.
+
 ## 4. Run it locally
 
 ```bash
@@ -167,6 +176,10 @@ Error codes to look for in the JSON body:
 | 503 | `not_configured` | A secret is missing on the server. | Add both secrets and redeploy. |
 | 502 | `provider_auth` | UnoRouter rejected the key. | Replace `UNOROUTER_API_KEY`. |
 | 502 | `model_unavailable` | The model name is wrong or not allowed. | Fix `UNOROUTER_MODEL`. |
+| 502 | `consent_required` | The account did not grant this model's providers. | Grant them at <https://unorouter.com/consents>, then retry. |
+| 502 | `provider_quota` | The account has no credit for a paid model. | Add credit, or use a `:free` model. |
+| 502 | `provider_forbidden` | Key balance, model allowlist or IP allowlist refused the key. | Check the key settings in UnoRouter. |
+| 502 | `provider_unavailable` | UnoRouter or the upstream provider is busy. | Wait and retry. |
 | 429 | `provider_rate_limited` | UnoRouter is limiting the account. | Wait, or check the plan. |
 | 429 | `rate_limited` | One browser IP sent more than 15 messages in 5 minutes. | Wait a few minutes. |
 | 504 | `timeout` | UnoRouter took longer than 25 seconds. | Try again. |

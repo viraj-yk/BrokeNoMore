@@ -122,11 +122,57 @@ function validateContext(raw) {
   return serialized;
 }
 
-function upstreamError(status, providerMessage) {
-  if (status === 401 || status === 403) {
+function upstreamError(status, payload) {
+  const upstream = payload && typeof payload === "object" ? payload.error ?? payload : null;
+  const providerCode = typeof upstream?.code === "string" ? upstream.code : "";
+  const message = typeof upstream?.message === "string" ? upstream.message : "";
+  // Account-side blocks. UnoRouter documents these codes; the fix is in the
+  // UnoRouter account, not in this app.
+  if (providerCode === "consent_required" || providerCode === "consent_business") {
+    return new HttpError(
+      502,
+      "UnoRouter needs a one-time provider consent for this model. Open https://unorouter.com/consents while logged in to the account that owns the key, grant access, then try again.",
+      "consent_required",
+    );
+  }
+  if (providerCode === "insufficient_user_quota") {
+    return new HttpError(
+      502,
+      "The UnoRouter account has no credit. Add credit, or ask the owner to set UNOROUTER_MODEL to a free model (its name ends with :free).",
+      "provider_quota",
+    );
+  }
+  if (providerCode === "own_purpose_objected") {
+    return new HttpError(
+      502,
+      "UnoRouter blocked this model because the account objected to provider data use. Choose another model or change the objection in UnoRouter.",
+      "provider_objected",
+    );
+  }
+  // UnoRouter documents these status codes: 400 bad request, 401 bad key,
+  // 402 key spending limit, 403 balance/model/IP block, 413 prompt too large,
+  // 429 rate limit, 500 upstream failure, 503 all providers busy or bad model.
+  if (status === 401) {
     return new HttpError(502, "The AI provider rejected the server credentials. Check UNOROUTER_API_KEY.", "provider_auth");
   }
-  if (status === 404 || (status === 400 && /model/i.test(providerMessage || ""))) {
+  if (status === 402) {
+    return new HttpError(
+      502,
+      "The UnoRouter key has no spending limit left. Check the key limits in UnoRouter.",
+      "provider_quota",
+    );
+  }
+  if (status === 403) {
+    return new HttpError(
+      502,
+      "UnoRouter refused this key. Check the key balance, model allowlist and IP allowlist.",
+      "provider_forbidden",
+    );
+  }
+  if (status === 413) {
+    return new HttpError(413, "The request is larger than this model allows.", "provider_too_large");
+  }
+  if (status === 404 || (status === 400 && /model/i.test(message))) {
     return new HttpError(
       502,
       "The configured AI model is not available. Check UNOROUTER_MODEL.",
@@ -136,7 +182,17 @@ function upstreamError(status, providerMessage) {
   if (status === 429) {
     return new HttpError(429, "The AI provider is rate limiting requests. Try again shortly.", "provider_rate_limited");
   }
-  const safe = typeof providerMessage === "string" ? providerMessage.slice(0, 200).replace(/sk-[A-Za-z0-9_-]+/g, "[redacted]") : "";
+  if (status === 503 && /model|not found|does not exist/i.test(message)) {
+    return new HttpError(
+      502,
+      "The configured AI model is not available. Check UNOROUTER_MODEL.",
+      "model_unavailable",
+    );
+  }
+  if (status === 500 || status === 503) {
+    return new HttpError(502, "The AI provider is busy or failed. Try again shortly.", "provider_unavailable");
+  }
+  const safe = message.slice(0, 200).replace(/sk-[A-Za-z0-9_-]+/g, "[redacted]");
   return new HttpError(502, safe || "The AI provider returned an error. Please try again.", "provider_error");
 }
 
@@ -184,7 +240,7 @@ async function callUnoRouter({ messages, context, env }) {
     }
 
     if (!upstream.ok) {
-      throw upstreamError(upstream.status, payload?.error?.message || payload?.message || "");
+      throw upstreamError(upstream.status, payload);
     }
 
     const reply =
