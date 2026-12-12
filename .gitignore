@@ -3,6 +3,12 @@ node_modules/
 
 # build output
 dist/
+dist-single/
+BrokeNoMore-Single-File.html
+BrokeNoMore-Complete-Source-Code.html
+
+# local dev database (never commit account data)
+.data/
 
 # local packaging artefacts
 BrokeNoMore-Complete-Source-Code.zip

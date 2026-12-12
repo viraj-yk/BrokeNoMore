@@ -12,6 +12,21 @@
       "name": "coach-api.js",
       "type": "esm",
       "path": "coach-api.js"
+    },
+    {
+      "name": "api.js",
+      "type": "esm",
+      "path": "api.js"
+    },
+    {
+      "name": "auth.js",
+      "type": "esm",
+      "path": "auth.js"
+    },
+    {
+      "name": "db.js",
+      "type": "esm",
+      "path": "db.js"
     }
   ],
   "assetsDirectory": "assets",

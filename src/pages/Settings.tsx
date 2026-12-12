@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Coins, Database, Info, RefreshCw, RotateCcw, Save, Shield, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
 import { useSpendly } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { formatINR, monthKey, todayISO } from "@/lib/utils";
 import {
   currencyName,
@@ -19,6 +20,7 @@ import { useToast } from "@/components/ui/Toast";
 
 export default function Settings() {
   const { state, setProfile, setBudget, resetDemo, refreshRates } = useSpendly();
+  const { demo, user } = useAuth();
   const toast = useToast();
   const [name, setName] = useState(state.profile.name);
   const [email, setEmail] = useState(state.profile.email);
@@ -200,13 +202,19 @@ export default function Settings() {
 
       <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
         <Card>
-          <SectionHeader title="Demo data" subtitle="Everything here is illustrative and fully local" icon={<Database className="h-4 w-4" />} />
+          <SectionHeader
+            title={demo ? "Demo data" : "Your data"}
+            subtitle={demo ? "Everything here is illustrative and fully local" : "Saved to your private account"}
+            icon={<Database className="h-4 w-4" />}
+          />
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/60 bg-base/30 p-3">
               <div>
-                <p className="text-[12px] font-semibold text-ink">Reset demo</p>
+                <p className="text-[12px] font-semibold text-ink">{demo ? "Reset demo" : "Reset my data"}</p>
                 <p className="mt-0.5 text-[10px] text-muted">
-                  Restores Alex Morgan, {formatINR(20000)} budget, 850 coins and the seeded city. Your changes will be lost.
+                  {demo
+                    ? `Restores Alex Morgan, ${formatINR(20000)} budget, 850 coins and the seeded city. Your changes will be lost.`
+                    : `Clears your expenses, goals, city and rewards for this account. Your sign-in stays the same.`}
                 </p>
               </div>
               <Button size="sm" variant="danger" onClick={() => setResetOpen(true)} icon={<RotateCcw className="h-3.5 w-3.5" />}>
@@ -216,17 +224,17 @@ export default function Settings() {
             <div className="flex items-start gap-2 rounded-xl border border-[#60A5FA]/20 bg-[#60A5FA]/[0.05] p-3">
               <Shield className="mt-0.5 h-4 w-4 shrink-0 text-[#93C5FD]" />
               <p className="text-[10px] leading-relaxed text-muted">
-                BrokeNoMore stores your demo state in this browser's localStorage. No accounts, no servers, no
-                personal financial data is transmitted. Supabase-backed multi-user mode is designed for but not
-                connected in this build, so the app runs in demo mode without errors.
+                {demo
+                  ? "Demo mode keeps its data in this browser's localStorage only. Nothing is sent to the server and no account is created."
+                  : "Your records are stored on the server against your account. The session cookie is HttpOnly, and the server checks ownership on every request."}
               </p>
             </div>
             <div className="flex items-start gap-2 rounded-xl border border-line/60 bg-base/30 p-3">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
               <p className="text-[10px] leading-relaxed text-muted">
-                XP, coins and purchases are validated in the client store for this demo. In a production
-                deployment these mutations must move to a server with row-level security so balances are
-                authoritative.
+                {demo
+                  ? "XP, coins and purchases are validated in the client store for this demo. No rewards touch a real account."
+                  : "Your account data is saved to the database after each change. Another signed-in user can never read or write it."}
               </p>
             </div>
           </div>
@@ -238,7 +246,11 @@ export default function Settings() {
             {[
               { label: "Reduced motion", value: "Follows your OS setting", note: "Animations are minimised automatically when reduced motion is on." },
               { label: "Keyboard access", value: "Enabled", note: "Dialogs close with Escape; focus moves to the first field." },
-              { label: "Persistence", value: "localStorage", note: "Demo survives page refreshes; reset any time." },
+              {
+                label: "Persistence",
+                value: demo ? "localStorage" : "Account database",
+                note: demo ? "Demo survives page refreshes; reset any time." : "Your data follows your account on every device.",
+              },
             ].map((row) => (
               <div key={row.label} className="rounded-xl border border-line/60 bg-base/30 p-2.5">
                 <div className="flex items-center justify-between">
@@ -255,8 +267,12 @@ export default function Settings() {
       <Modal
         open={resetOpen}
         onClose={() => setResetOpen(false)}
-        title="Reset the demo?"
-        description="This restores the seeded demo account and permanently removes the changes you've made in this browser."
+        title={demo ? "Reset the demo?" : "Reset your data?"}
+        description={
+          demo
+            ? "This restores the seeded demo account and permanently removes the changes you've made in this browser."
+            : "This clears the records saved to your account. Your email, password and sign-in stay the same."
+        }
         size="sm"
         footer={
           <div className="flex justify-end gap-2">
@@ -267,25 +283,28 @@ export default function Settings() {
               onClick={() => {
                 resetDemo();
                 setResetOpen(false);
-                setName("Alex Morgan");
-                setEmail("alex@brokenomore.demo");
+                setName(demo ? "Alex Morgan" : (user?.name ?? state.profile.name));
+                setEmail(demo ? "alex@brokenomore.demo" : (user?.email ?? state.profile.email));
                 setBudgetValue("20000");
                 toast({
-                  title: "Demo reset",
-                  description: "Alex's demo account and city have been restored.",
+                  title: demo ? "Demo reset" : "Data cleared",
+                  description: demo
+                    ? "Alex's demo account and city have been restored."
+                    : "Your account is back to a clean start. Your sign-in is unchanged.",
                   variant: "info",
                 });
               }}
               icon={<RotateCcw className="h-3.5 w-3.5" />}
             >
-              Reset demo
+              {demo ? "Reset demo" : "Reset data"}
             </Button>
           </div>
         }
       >
         <p className="text-xs leading-relaxed text-muted">
-          Seeded expenses, goals, quest claims, coins, buildings and decorations will all be restored to their
-          starting values.
+          {demo
+            ? "Seeded expenses, goals, quest claims, coins, buildings and decorations will all be restored to their starting values."
+            : "Your expenses, savings goals, quest claims, coins, buildings and decorations will all be cleared. This cannot be undone."}
         </p>
       </Modal>
     </div>

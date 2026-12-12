@@ -6,8 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:single": "tsc --noEmit && node scripts/build-single-file.mjs",
+    "build:complete": "node scripts/build-single-file.mjs && node scripts/build-complete-html.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test:accounts": "node scripts/test-accounts.mjs",
     "sites:prepare": "node scripts/prepare-sites.mjs"
   },
   "dependencies": {
@@ -33,6 +36,7 @@
     "postcss": "^8.5.34",
     "tailwindcss": "3.4.17",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4"
   }
 }

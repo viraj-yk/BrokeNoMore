@@ -5,6 +5,58 @@ import { addDays, mulberry32, startOfWeekISO, toISO, todayISO } from "./utils";
 export const STORAGE_KEY = "spendly.state.v1";
 export const APP_VERSION = 1;
 
+/**
+ * A clean starting point for a real account: same app, no demo history.
+ * The user picks a budget in onboarding; nothing else is pre-filled.
+ */
+export function createNewUserState(name: string, email: string): AppState {
+  const base = createInitialState();
+  const today = todayISO();
+  return {
+    ...base,
+    profile: {
+      name,
+      email,
+      xp: 0,
+      coins: 100,
+      joinedAt: today,
+      isDemo: false,
+    },
+    expenses: [],
+    goals: [],
+    contributions: [],
+    claimedQuests: [],
+    buildings: { "starter-home": 1 },
+    decorations: [],
+    streak: { count: 0, best: 0, lastDate: "", freezes: 0, freezesUsed: 0, history: [] },
+    ledger: [
+      {
+        id: `welcome_${today}`,
+        kind: "coins",
+        amount: 100,
+        reason: "Welcome to BrokeNoMore",
+        at: new Date().toISOString(),
+      },
+    ],
+    notifications: [
+      {
+        id: "welcome",
+        title: "Your account is ready",
+        body: "Set a monthly budget, then log your first expense to start your city.",
+        kind: "system",
+        at: new Date().toISOString(),
+        read: false,
+      },
+    ],
+    subscriptions: [],
+    billSplits: [],
+    joinedChallenges: [],
+    completedMonthsUnderBudget: 0,
+    onboarded: false,
+    pendingLevelUp: null,
+  };
+}
+
 const DESCRIPTIONS: Record<CategoryId, string[]> = {
   food: ["Groceries", "Lunch", "Coffee run", "Dinner out", "Weekend brunch", "Street food"],
   transport: ["Metro ride", "Auto fare", "Fuel", "Cab to office", "Bus pass"],

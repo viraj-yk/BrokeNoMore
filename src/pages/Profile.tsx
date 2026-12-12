@@ -48,7 +48,7 @@ export default function Profile() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-extrabold tracking-tight text-ink">{state.profile.name}</h2>
-                <Pill tone="muted">Demo account</Pill>
+                <Pill tone="muted">{state.profile.isDemo ? "Demo account" : "Personal account"}</Pill>
               </div>
               <p className="text-xs text-muted">{state.profile.email}</p>
               <p className="mt-1 text-[10px] text-muted">Exploring BrokeNoMore since {formatDate(state.profile.joinedAt, "medium")}</p>

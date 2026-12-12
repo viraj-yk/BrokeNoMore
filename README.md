@@ -1,6 +1,6 @@
 # BrokeNoMore
 
-A personal-finance app with a game layer: track expenses, set goals and build a small 3D city with the coins you earn.
+A personal-finance app with a game layer: track expenses, set goals and build a small 3D city with the coins you earn. Every visitor can create an account with a private dashboard, or take the demo tour.
 
 ## Stack
 
@@ -8,11 +8,12 @@ A personal-finance app with a game layer: track expenses, set goals and build a 
 - Tailwind CSS for styling
 - three.js + @react-three/fiber + @react-three/drei for the 3D city
 - recharts for charts
-- A small server-side proxy for the UnoRouter AI Money Coach (never runs in the browser)
+- A small server-side API (Web-standard `Request`/`Response`): accounts, per-user data and the UnoRouter AI Money Coach proxy
+- SQLite in local development, Cloudflare D1 in production
 
 ## Requirements
 
-- Node.js 20 or newer (or Bun)
+- Node.js 22 or newer (24 recommended; the dev server uses `node:sqlite`), or Bun
 - A package manager that reads `bun.lock` (Bun) or `package-lock.json` (npm)
 
 ## Install and run
@@ -22,17 +23,20 @@ bun install
 bun run dev
 ```
 
-`npm install` and `npm run dev` work the same way. The dev server listens on `http://127.0.0.1:5173`.
+`npm install` and `npm run dev` work the same way. The dev server listens on `http://127.0.0.1:5173` and creates its local database at `.data/dev.sqlite` (git-ignored).
 
 ## Scripts
 
 | Script | What it does |
 | --- | --- |
-| `dev` | Start the Vite dev server. The coach API runs at `/api/coach`. |
+| `dev` | Start the Vite dev server. It serves `/api/auth/*`, `/api/state` and `/api/coach`. |
 | `build` | Typecheck, then build the production bundle into `dist/`. |
 | `preview` | Serve the built bundle locally. |
 | `typecheck` | Run `tsc --noEmit`. |
-| `sites:prepare` | Build, then copy the client bundle, `worker.js` and `coach-api.js` into `freebuff-sites-build/`. |
+| `test:accounts` | Run the account and data API tests against a temporary SQLite database. |
+| `sites:prepare` | Build, then copy the client bundle, `worker.js` and the server modules into `freebuff-sites-build/`. |
+| `build:single` | Build the app into one file, `BrokeNoMore-Single-File.html`. It runs in demo mode only. |
+| `build:complete` | Build `BrokeNoMore-Complete-Source-Code.html`: the app plus every tracked source file. |
 
 ## Environment
 
@@ -44,30 +48,56 @@ Copy `.env.example` to `.env`. All variables are server-side only and must not s
 | `UNOROUTER_MODEL` | Model name to send to UnoRouter. |
 | `UNOROUTER_BASE_URL` | Optional. Override for a local mock of the API. |
 
-Without a key, the Money Coach uses built-in offline insights. The app still works.
+No variable is needed for accounts. The user database is a D1 binding (`DB`), not a secret.
 
-`.env` files are git-ignored. Never commit real keys.
+Without a coach key, the Money Coach uses built-in offline insights. The app still works.
+
+`.env` files and `.data/` are git-ignored. Never commit real keys or account data.
+
+## Accounts and data
+
+- `POST /api/auth/register` creates a user, hashes the password with PBKDF2-SHA-256 (100,000 iterations) and starts a session. The response also returns a one-time recovery code.
+- `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me` manage the session.
+- `POST /api/auth/recover` resets a forgotten password with the recovery code and ends every existing session.
+- `PATCH /api/auth/profile` changes the signed-in user's name and email.
+- `GET /api/state` and `PUT /api/state` load and save the signed-in user's dashboard data.
+
+The session is a random token in an `HttpOnly`, `SameSite=Lax` cookie (`bn_session`); the database stores only its SHA-256 hash. Every data request resolves the user from that cookie, so a user id sent by the browser is ignored. Cross-origin writes are refused, and the browser bundle never receives the database or coach secrets.
+
+Demo mode is separate: it keeps its state in `localStorage` under `spendly.state.v1`, calls no account API and never touches a real account.
 
 ## Project layout
 
 ```
 src/
   components/      UI, layout, dashboards and the 3D city
-  lib/             state store, currency, day/night math, config
-  pages/           routed pages (dashboard, expenses, city, goals, ...)
-server/            coach-api.js, the server-only UnoRouter proxy
-scripts/           prepare-sites.mjs, the deployment packaging script
+  lib/             state store, auth client, currency, day/night math, config
+  pages/           routed pages (auth, dashboard, expenses, city, goals, ...)
+server/
+  api.js           account and data routes
+  auth.js          passwords, sessions and cookies
+  db.js            D1 and SQLite adapter, schema
+  schema.sql       the same schema for the production database
+  coach-api.js     server-only UnoRouter proxy
+scripts/           prepare-sites.mjs, test-accounts.mjs, single-file builders
 public/            icons, logo, web manifest
-freebuff-sites-build/  generated Worker bundle: worker.js, coach-api.js, assets/, manifest.json
+freebuff-sites-build/  generated Worker bundle: worker.js, api.js, auth.js, db.js, coach-api.js, assets/, manifest.json
 ```
 
 ## Deployment
 
-`freebuff-sites-build/` is generated by `bun run sites:prepare`. A Worker host serves the static files from `assets/` and routes `/api/*` to the proxy code. Set `UNOROUTER_API_KEY` and `UNOROUTER_MODEL` as secrets in the host, not in the repository.
+`freebuff-sites-build/` is generated by `bun run sites:prepare`. A Worker host serves the static files from `assets/`, routes `/api/*` to the server modules and needs a D1 database bound as `DB`.
 
-The folder is git-ignored by default. Remove that line from `.gitignore` if you want to commit the built bundle.
+1. Create the D1 database and apply `server/schema.sql` to it.
+2. Bind it to the Worker as `DB`.
+3. Set `UNOROUTER_API_KEY` and `UNOROUTER_MODEL` as Worker secrets, not in the repository.
+4. Run `bun run sites:prepare`, then deploy `freebuff-sites-build/`.
+
+The folder is committed, so the team can deploy straight from the repository. Do not edit the files in it by hand; run `bun run sites:prepare` after a change.
+
+For the full team steps, including secrets, deploy and testing, read [TEAM-DEPLOYMENT-GUIDE.md](TEAM-DEPLOYMENT-GUIDE.md).
 
 ## Notes
 
-- App state is saved in the browser under `spendly.state.v1`.
+- Signed-in users save to the account database after each change. The demo saves to `localStorage` only.
 - The city uses the visitor's local time for its day/night cycle. Add `?cityTime=HH:MM` to `/app/city` to preview a different hour during development.

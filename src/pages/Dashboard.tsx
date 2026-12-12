@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useSpendly } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { getLevelInfo } from "@/lib/config";
 import {
   budgetSummary,
@@ -52,6 +53,7 @@ const item = {
 
 export default function Dashboard() {
   const { state, useStreakFreeze } = useSpendly();
+  const { demo } = useAuth();
   const { openAddExpense, openScan, openCoach } = useAppModals();
   const toast = useToast();
   const budget = budgetSummary(state);
@@ -89,7 +91,7 @@ export default function Dashboard() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
               {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
             </p>
-            <Pill tone="muted">Demo account · illustrative data</Pill>
+            <Pill tone="muted">{demo ? "Demo account · illustrative data" : "Private account · your data"}</Pill>
           </div>
           <h1 className="mt-1.5 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-[30px]">
             Welcome back, {state.profile.name.split(" ")[0]}!

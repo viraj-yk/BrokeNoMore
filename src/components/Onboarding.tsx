@@ -4,6 +4,8 @@ import { ArrowRight, Building2, ReceiptText, Sparkles, Target, TrendingUp } from
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useSpendly } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
+import { getLevelInfo } from "@/lib/config";
 import { cn, formatINR } from "@/lib/utils";
 
 const STEPS = [
@@ -29,6 +31,7 @@ const STEPS = [
 
 export function Onboarding() {
   const { state, completeOnboarding } = useSpendly();
+  const { demo } = useAuth();
   const [step, setStep] = useState(0);
 
   if (state.onboarded) return null;
@@ -42,7 +45,11 @@ export function Onboarding() {
       open
       onClose={completeOnboarding}
       title="Welcome to BrokeNoMore"
-      description="A quick tour of your demo city — everything here is illustrative and fully interactive."
+      description={
+        demo
+          ? "A quick tour of your demo city — everything here is illustrative and fully interactive."
+          : "A quick tour of BrokeNoMore — your account, your city, your rules."
+      }
       size="md"
       footer={
         <div className="flex items-center justify-between gap-3">
@@ -80,9 +87,9 @@ export function Onboarding() {
         <p className="mt-2 text-sm leading-relaxed text-muted">{current.body}</p>
         <div className="mt-5 grid grid-cols-3 gap-2">
           {[
-            { k: "Budget", v: formatINR(20000) },
-            { k: "Coins", v: "850" },
-            { k: "Level", v: "4" },
+            { k: "Budget", v: formatINR(state.monthlyBudget) },
+            { k: "Coins", v: state.profile.coins.toLocaleString("en-IN") },
+            { k: "Level", v: String(getLevelInfo(state.profile.xp).level) },
           ].map((s) => (
             <div key={s.k} className="rounded-xl border border-line/70 bg-base/40 p-2.5 text-center">
               <p className="text-[10px] uppercase tracking-wider text-muted">{s.k}</p>
@@ -92,7 +99,9 @@ export function Onboarding() {
         </div>
         <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
           <TrendingUp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-          Demo data lives in your browser only. Use Settings → Reset demo whenever you want a clean slate.
+          {demo
+            ? "Demo data lives in your browser only. Use Settings → Reset demo whenever you want a clean slate."
+            : "Your records are saved to your account. Change the budget or reset your data any time in Settings."}
         </p>
       </motion.div>
     </Modal>

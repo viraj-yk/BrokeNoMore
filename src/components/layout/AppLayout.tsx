@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
   ChevronRight,
   Coins,
   Flame,
   Gift,
+  LogOut,
   Settings,
   Sparkles,
   UserRound,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { MAIN_NAV, MOBILE_NAV, PAGE_TITLES, SECONDARY_NAV } from "@/lib/nav";
 import { useSpendly } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { getLevelInfo } from "@/lib/config";
 import { unreadNotifications } from "@/lib/selectors";
 import { cn, initials } from "@/lib/utils";
@@ -47,6 +49,7 @@ function Logo({ compact = false }: { compact?: boolean }) {
 
 function Sidebar() {
   const { state } = useSpendly();
+  const { demo } = useAuth();
   const info = getLevelInfo(state.profile.xp);
 
   return (
@@ -127,7 +130,7 @@ function Sidebar() {
               <Flame className="h-3 w-3" /> {state.streak.count}-day streak
             </span>
             <span className="rounded-md border border-gold/25 bg-gold/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-gold">
-              Demo data
+              {demo ? "Demo mode" : "Private"}
             </span>
           </div>
         </div>
@@ -141,7 +144,9 @@ function Sidebar() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-bold text-ink">{state.profile.name}</span>
-            <span className="block truncate text-[10px] text-muted">Demo account · Level {info.level}</span>
+            <span className="block truncate text-[10px] text-muted">
+              {demo ? "Demo account" : "Personal account"} · Level {info.level}
+            </span>
           </span>
           <ChevronRight className="h-4 w-4 text-muted" />
         </NavLink>
@@ -190,6 +195,12 @@ function CoinChip({ coins }: { coins: number }) {
 
 function TopBar({ onOpenNotifications }: { onOpenNotifications: () => void }) {
   const { state } = useSpendly();
+  const { demo, logout } = useAuth();
+  const navigate = useNavigate();
+  const signOut = async () => {
+    await logout();
+    navigate("/login", { replace: true });
+  };
   const { openCoach } = useAppModals();
   const location = useLocation();
   const info = getLevelInfo(state.profile.xp);
@@ -281,6 +292,16 @@ function TopBar({ onOpenNotifications }: { onOpenNotifications: () => void }) {
                     <NavLink to="/app/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-muted hover:bg-white/5 hover:text-ink">
                       <Settings className="h-3.5 w-3.5" /> Settings
                     </NavLink>
+                    <div className="my-1 h-px bg-line/60" />
+                    <button
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void signOut();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-muted hover:bg-coral/10 hover:text-coral"
+                    >
+                      <LogOut className="h-3.5 w-3.5" /> {demo ? "Exit demo" : "Sign out"}
+                    </button>
                   </motion.div>
                 </>
               ) : null}
@@ -328,6 +349,7 @@ function MobileNav() {
 
 function AppShell() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const { demo } = useAuth();
   const location = useLocation();
   const { openAddExpense } = useAppModals();
 
@@ -335,6 +357,14 @@ function AppShell() {
     <div className="min-h-screen bg-base">
       <Sidebar />
       <div className="flex min-h-screen flex-col lg:pl-[258px]">
+        {demo ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border-b border-gold/20 bg-gold/10 px-4 py-1.5 text-[11px] font-semibold text-gold">
+            <span>Demo mode — changes stay in this browser only.</span>
+            <Link to="/register" className="underline underline-offset-2 hover:text-ink">
+              Create a free account
+            </Link>
+          </div>
+        ) : null}
         <div className="relative">
           <TopBar onOpenNotifications={() => setNotificationsOpen((v) => !v)} />
           <div className="absolute right-4 top-16 z-40 sm:right-6 lg:right-8">

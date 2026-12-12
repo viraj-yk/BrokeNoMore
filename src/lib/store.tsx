@@ -19,7 +19,9 @@ import {
   questPeriod,
   upgradeCost,
 } from "./config";
-import { APP_VERSION, STORAGE_KEY, createInitialState } from "./seed";
+import { APP_VERSION, STORAGE_KEY, createInitialState, createNewUserState } from "./seed";
+import { useAuth } from "./auth";
+import { authApi, stateApi } from "./api";
 import type {
   AppNotification,
   AppState,
@@ -582,7 +584,11 @@ function normalizeState(state: AppState): AppState {
   };
 }
 
-function loadState(): AppState {
+/**
+ * Demo state lives in this browser only. Real accounts never read or write
+ * this key, so the two modes can never share data.
+ */
+function loadDemoState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return normalizeState(createInitialState());
@@ -590,7 +596,7 @@ function loadState(): AppState {
     if (!parsed || parsed.version !== APP_VERSION || !Array.isArray(parsed.expenses)) {
       return normalizeState(createInitialState());
     }
-    return normalizeState(parsed);
+    return normalizeState({ ...parsed, profile: { ...parsed.profile, isDemo: true } });
   } catch {
     return createInitialState();
   }
@@ -646,9 +652,60 @@ interface StoreValue {
 const StoreContext = createContext<StoreValue | null>(null);
 
 export function SpendlyProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, loadState);
+  const auth = useAuth();
+  const [state, dispatch] = useReducer(reducer, undefined, loadDemoState);
   const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle");
+  const [hydrated, setHydrated] = useState(auth.status === "anon");
   const timeout = useRef<number | null>(null);
+  const saveTimer = useRef<number | null>(null);
+
+  /*
+   * Load the state for the current mode. An account reads its own row from the
+   * server (the cookie decides which row); the demo reads only local data.
+   */
+  useEffect(() => {
+    if (auth.status === "loading") return undefined;
+    let cancelled = false;
+
+    if (auth.status === "demo") {
+      dispatch({ type: "IMPORT_STATE", state: loadDemoState() });
+      setHydrated(true);
+      return undefined;
+    }
+
+    if (auth.status === "account" && auth.user) {
+      const user = auth.user;
+      setHydrated(false);
+      stateApi
+        .load<AppState>()
+        .then((remote) => {
+          if (cancelled) return;
+          const next = remote ?? createNewUserState(user.name, user.email);
+          dispatch({
+            type: "IMPORT_STATE",
+            state: normalizeState({ ...next, profile: { ...next.profile, isDemo: false } }),
+          });
+          setHydrated(true);
+        })
+        .catch(() => {
+          // Do not fall back to demo data for a real account: start clean and
+          // let the save effect retry once the server is reachable.
+          if (cancelled) return;
+          dispatch({
+            type: "IMPORT_STATE",
+            state: normalizeState(createNewUserState(user.name, user.email)),
+          });
+          setHydrated(true);
+          setSaveState("error");
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setHydrated(true);
+    return undefined;
+  }, [auth.status, auth.user?.id]);
 
   /* Exchange rates: hydrate the cache immediately, then refresh if it is stale. */
   useEffect(() => {
@@ -699,18 +756,33 @@ export function SpendlyProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (!hydrated) return undefined;
+
+    const flashSaved = () => {
       setSaveState("saved");
       if (timeout.current) window.clearTimeout(timeout.current);
       timeout.current = window.setTimeout(() => setSaveState("idle"), 1500);
-    } catch {
-      setSaveState("error");
+    };
+
+    if (auth.status === "demo") {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        flashSaved();
+      } catch {
+        setSaveState("error");
+      }
+    } else if (auth.status === "account") {
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => {
+        stateApi.save(state).then(flashSaved).catch(() => setSaveState("error"));
+      }, 700);
     }
+
     return () => {
       if (timeout.current) window.clearTimeout(timeout.current);
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
     };
-  }, [state]);
+  }, [state, hydrated, auth.status]);
 
   const addExpense = useCallback((input: AddExpenseInput): ActionResult => {
     if (!Number.isFinite(input.amount) || input.amount <= 0) {
@@ -865,7 +937,17 @@ export function SpendlyProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: "SET_BUDGET", budget });
         return { ok: true };
       },
-      setProfile: (name, email) => dispatch({ type: "SET_PROFILE", name, email }),
+      setProfile: (name, email) => {
+        dispatch({ type: "SET_PROFILE", name, email });
+        if (auth.status === "account") {
+          authApi
+            .updateProfile(name.trim(), email.trim())
+            .then(() => auth.refresh())
+            .catch(() => {
+              /* the local edit stays; the server keeps the old value */
+            });
+        }
+      },
       addSubscription: (input) => {
         dispatch({
           type: "ADD_SUBSCRIPTION",
@@ -900,14 +982,37 @@ export function SpendlyProvider({ children }: { children: React.ReactNode }) {
       readNotifications: () => dispatch({ type: "READ_NOTIFICATIONS" }),
       clearLevelUp: () => dispatch({ type: "CLEAR_LEVEL_UP" }),
       completeOnboarding: () => dispatch({ type: "COMPLETE_ONBOARDING" }),
-      resetDemo: () => dispatch({ type: "RESET_DEMO" }),
+      resetDemo: () => {
+        if (auth.status === "account" && auth.user) {
+          dispatch({
+            type: "IMPORT_STATE",
+            state: normalizeState(createNewUserState(auth.user.name, auth.user.email)),
+          });
+          return;
+        }
+        dispatch({ type: "RESET_DEMO" });
+      },
     }),
-    [state, addExpense, updateExpense, addGoal, refreshRates],
+    [state, addExpense, updateExpense, addGoal, refreshRates, auth],
   );
 
   // Keep the formatting layer in sync before any child renders.
   const displayCode = effectiveCurrency(state.displayCurrency, state.fx);
   setActiveCurrency(displayCode, rateFor(displayCode, state.fx));
+
+  if (!hydrated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-base">
+        <img
+          src="/logo-mark.png"
+          alt="BrokeNoMore"
+          width={256}
+          height={256}
+          className="h-10 w-10 animate-pulse object-contain"
+        />
+      </div>
+    );
+  }
 
   return (
     <StoreContext.Provider value={value}>

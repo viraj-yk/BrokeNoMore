@@ -93,10 +93,10 @@ function Nav() {
           <a href="#analytics" className="transition hover:text-ink">Analytics</a>
         </nav>
         <div className="flex items-center gap-2">
-          <Link to="/app/dashboard" className="hidden text-[13px] font-semibold text-muted transition hover:text-ink sm:block">
+          <Link to="/login" className="hidden text-[13px] font-semibold text-muted transition hover:text-ink sm:block">
             Open demo
           </Link>
-          <Link to="/app/dashboard">
+          <Link to="/login">
             <Button size="sm" icon={<ArrowRight className="h-3.5 w-3.5" />}>
               Try Demo
             </Button>
@@ -150,7 +150,7 @@ function Hero() {
             transition={{ duration: 0.6, delay: 0.18 }}
             className="mt-7 flex flex-wrap items-center gap-3"
           >
-            <Link to="/app/dashboard">
+            <Link to="/login">
               <Button size="lg" icon={<LayoutDashboard className="h-4 w-4" />}>
                 Try Demo
               </Button>
@@ -555,7 +555,7 @@ export default function Landing() {
               its next upgrade.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <Link to="/app/dashboard">
+              <Link to="/login">
                 <Button size="lg" icon={<ArrowRight className="h-4 w-4" />}>Try the demo</Button>
               </Link>
               <Link to="/app/analytics">
