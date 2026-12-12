@@ -1,0 +1,47 @@
+{
+  // Wrangler configuration for the BrokeNoMore Worker.
+  // Entry point and assets folder match the existing prepared build
+  // (see manifest.json: entrypoint worker.js, assetsDirectory "assets", spa true).
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "brokenomore",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "keep_vars": true,
+
+  // Plain (non-secret) runtime variables. Secrets such as UNOROUTER_API_KEY
+  // are set with `wrangler secret put`, never here.
+  "vars": {
+    "APP_ALLOWED_ORIGINS": "https://broke-no-more-xi.vercel.app"
+  },
+
+  // db.js imports `bun:sqlite` only in its local-dev branch, which the Worker
+  // never runs. Wrangler still resolves that import, so point it at a stub.
+  "alias": {
+    "bun:sqlite": "./wrangler-bun-sqlite-stub.js"
+  },
+
+  // Prebuilt SPA lives in ./assets (index.html plus the hashed bundles).
+  // The Worker calls env.ASSETS.fetch(request) for every non-API path.
+  "assets": {
+    "directory": "./assets",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Send /api/* to worker.js before the asset handler sees the request.
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Accounts database. The ID is the real value from D1.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "brokenomore",
+      "database_id": "c3d9aa9a-ddd3-4fad-bb8a-4e5bfbf29fdd"
+    }
+  ]
+
+  // UnoRouter credentials are secrets, never plain variables here:
+  //   npx wrangler secret put UNOROUTER_API_KEY
+  //   npx wrangler secret put UNOROUTER_MODEL      (gemini-3.6-flash:free)
+  // APP_ALLOWED_ORIGINS is a plain variable, set after the Vercel domain is known:
+  //   npx wrangler secret put APP_ALLOWED_ORIGINS  or  [vars] below.
+}
